@@ -1,0 +1,29 @@
+name: build
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', '*.html', '.github/workflows/build.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /codepage:65001 /target:winexe /out:MyLauncher.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\*.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $lines = foreach ($f in @('MyLauncher.exe') + (Get-ChildItem *.html | ForEach-Object Name)) {
+            "$f`t$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower())"
+          }
+          [IO.File]::WriteAllText("$PWD\manifest.txt", ($lines -join "`n") + "`n")
+      - name: Commit
+        shell: bash
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add MyLauncher.exe manifest.txt
+          git diff --cached --quiet || (git commit -m "ビルド結果を更新" && git push)
