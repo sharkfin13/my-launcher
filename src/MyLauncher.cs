@@ -12,6 +12,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("HIRe launcher")]
 [assembly: System.Reflection.AssemblyProduct("HIRe launcher")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
 
 class Item { public string Name, Kind, Path; }
 
@@ -154,12 +155,14 @@ class Launcher : Form
             var b = SideBtn(pages[i], () => ShowPage(n));
             b.Top = 108 + i * 46; nav.Add(b); side.Controls.Add(b);
         }
-        var foot = new Panel { Dock = DockStyle.Bottom, Height = 150, BackColor = Theme.Side };
+        var foot = new Panel { Dock = DockStyle.Bottom, Height = 170, BackColor = Theme.Side };
         var actions = new[] {
             SideBtn("＋ ゲームを追加", AddDialog),
             SideBtn("貼り付けて追加", Paste),
             SideBtn("更新を確認", () => CheckUpdate(true)) };
         for (int i = 0; i < actions.Length; i++) { actions[i].Top = i * 46; actions[i].ForeColor = Theme.Dim; foot.Controls.Add(actions[i]); }
+        var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        foot.Controls.Add(new Label { Text = "ver " + v.Major + "." + v.Minor, Font = new Font("Yu Gothic UI", 8f), ForeColor = Theme.Dim, Left = 20, Top = 144, AutoSize = true });
         side.Controls.Add(foot);
 
         // 上の大きな表紙
