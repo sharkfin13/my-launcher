@@ -2,7 +2,7 @@ name: build
 on:
   push:
     branches: [main]
-    paths: ['src/**', '*.html', '.github/workflows/build.yml']
+    paths: ['src/**', 'tools/**', '*.html', '.github/workflows/build.yml']
 permissions:
   contents: write
 jobs:
@@ -14,7 +14,11 @@ jobs:
         shell: pwsh
         run: |
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /codepage:65001 /target:winexe /out:MyLauncher.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\*.cs
+          & $csc /nologo /codepage:65001 /out:MakeIcon.exe /r:System.Drawing.dll tools\MakeIcon.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\MakeIcon.exe "$PWD\app.ico" | Out-Host
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $csc /nologo /codepage:65001 /target:winexe /win32icon:app.ico /out:MyLauncher.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\*.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $lines = foreach ($f in @('MyLauncher.exe') + (Get-ChildItem *.html | ForEach-Object Name)) {
             "$f`t$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower())"

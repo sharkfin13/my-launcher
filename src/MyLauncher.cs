@@ -10,6 +10,9 @@ using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyTitle("HIRe launcher")]
+[assembly: System.Reflection.AssemblyProduct("HIRe launcher")]
+
 class Item { public string Name, Kind, Path; }
 
 static class Theme
@@ -129,7 +132,8 @@ class Launcher : Form
         Directory.CreateDirectory(dir);
         dataFile = System.IO.Path.Combine(dir, "list.txt");
 
-        Text = "マイランチャー";
+        Text = "HIRe launcher";
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         ClientSize = new Size(1060, 680);
         MinimumSize = new Size(900, 600);
         StartPosition = FormStartPosition.CenterScreen;
@@ -141,7 +145,7 @@ class Launcher : Form
 
         // 左のメニュー
         var side = new Panel { Dock = DockStyle.Left, Width = 200, BackColor = Theme.Side };
-        var logo = new Label { Text = "MY\nLAUNCHER", Font = new Font("Segoe UI", 18f, FontStyle.Bold), ForeColor = Theme.Gold, Left = 18, Top = 16, Width = 180, Height = 76 };
+        var logo = new Label { Text = "HIRe\nLAUNCHER", Font = new Font("Segoe UI", 18f, FontStyle.Bold), ForeColor = Theme.Gold, Left = 18, Top = 16, Width = 180, Height = 76 };
         side.Controls.Add(logo);
         string[] pages = { "ライブラリ", "ゲーム", "改造", "フォルダ道具" };
         for (int i = 0; i < pages.Length; i++)
