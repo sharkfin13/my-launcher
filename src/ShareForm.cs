@@ -69,6 +69,19 @@ class SharePanel : Panel
         if (me != null) Search();
     }
 
+    // 作った zip を公開一覧に入れる(同じ名前の古いものは置き換える)
+    public void Publish(string zip)
+    {
+        lock (Share.Files)
+        {
+            Share.Files.RemoveAll(x => Path.GetFileName(x) == Path.GetFileName(zip));
+            Share.Files.Add(zip);
+        }
+        Keep(); Refill();
+        publish.Checked = true;
+        Share.Sync(dataDir);
+    }
+
     void Search()
     {
         if (busy) return;

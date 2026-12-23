@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("HIRe launcher")]
 [assembly: System.Reflection.AssemblyProduct("HIRe launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
 
 class Item { public string Name, Kind, Path; }
 
@@ -126,6 +126,7 @@ class Launcher : Form
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     Item selected;
     readonly SharePanel sharePanel;
+    readonly Button pack;
     int page;
 
     Launcher()
@@ -193,7 +194,7 @@ class Launcher : Form
         target.DropDownStyle = ComboBoxStyle.DropDownList;
         target.SetBounds(34, 108, 640, 30);
         tools.Controls.Add(target);
-        var pack = Flat("このフォルダを圧縮する", Theme.Gold, Theme.Side, PackFolder);
+        pack = Flat("このフォルダを公開する", Theme.Gold, Theme.Side, PublishFolder);
         pack.SetBounds(34, 160, 300, 56);
         var unpack = Flat("zipを解凍して入れる", Theme.Play, Color.White, UnpackHere);
         unpack.SetBounds(350, 160, 300, 56);
@@ -373,24 +374,40 @@ class Launcher : Form
         return t;
     }
 
-    void PackFolder()
+    // 選んだフォルダを圧縮して、そのまま公開一覧に入れる
+    void PublishFolder()
     {
         var folder = Target(); if (folder == null) return;
         var name = System.IO.Path.GetFileName(folder.TrimEnd('\\', '/'));
-        using (var d = new SaveFileDialog { Filter = "zip|*.zip", Title = "圧縮ファイルの保存先",
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            FileName = name + "_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".zip" })
+        if (name.Length == 0) { MessageBox.Show(this, "ドライブ全体は公開できません。フォルダを選んでください", Text); return; }
+        if (MessageBox.Show(this, "次のフォルダの中身を全部、同じRadmin VPNの人に公開します\n" + folder, Text, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+        var dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(dataFile), "public");
+        var zip = System.IO.Path.Combine(dir, name + ".zip");
+        var temp = zip + ".new";
+        var work = new System.ComponentModel.BackgroundWorker();
+        work.DoWork += (s, e) =>
         {
-            if (d.ShowDialog(this) != DialogResult.OK) return;
+            Directory.CreateDirectory(dir);
+            File.Delete(temp);
+            e.Result = Zip.Pack(folder, temp);
+            File.Delete(zip);
+            File.Move(temp, zip);
+        };
+        work.RunWorkerCompleted += (s, e) =>
+        {
+            pack.Enabled = true;
             try
             {
-                if (File.Exists(d.FileName)) File.Delete(d.FileName);
-                int n = Zip.Pack(folder, d.FileName);
-                status.Text = n + "個を圧縮しました";
-                Process.Start("explorer.exe", "/select,\"" + d.FileName + "\"");
+                if (e.Error != null) throw e.Error;
+                sharePanel.Publish(zip);
+                status.Text = Share.Running ? name + ".zip を公開しました(" + e.Result + "個)"
+                    : name + ".zip を用意しました。Radmin VPNに接続すると公開されます";
             }
-            catch (Exception ex) { MessageBox.Show(this, "圧縮できませんでした\n" + ex.Message, Text); }
-        }
+            catch (Exception ex) { status.Text = "公開できませんでした"; MessageBox.Show(this, "公開できませんでした\n" + ex.Message, Text); }
+        };
+        pack.Enabled = false;
+        status.Text = "圧縮しています…";
+        work.RunWorkerAsync();
     }
 
     void UnpackHere()
