@@ -222,6 +222,24 @@ class Launcher : Form
         Activated += (s, e) => FindFolders();
         Shown += (s, e) => CheckUpdate(false);
 
+        // ランチャーを開いている間、Radmin VPN につながったら自動で公開する
+        var dataDir = System.IO.Path.GetDirectoryName(dataFile);
+        Share.Load(dataDir);
+        int sharing = 0;
+        var timer = new Timer { Interval = 5000 };
+        EventHandler sync = (s, e) =>
+        {
+            try
+            {
+                int n = Share.Sync(dataDir);
+                if (n != sharing) status.Text = n > 0 ? "Radmin VPNで公開中(" + n + "個)" : "公開を止めました";
+                sharing = n;
+            }
+            catch (Exception ex) { status.Text = "公開できませんでした: " + ex.Message; }
+        };
+        timer.Tick += sync;
+        Shown += (s, e) => { sync(s, e); timer.Start(); };
+
         Load_();
         ShowPage(0);
     }

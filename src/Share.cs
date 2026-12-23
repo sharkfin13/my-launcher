@@ -65,6 +65,34 @@ static class Share
         catch { udp = null; } // 自動で探せなくても、アドレス入力では使える
     }
 
+    // ---- 自動公開 ----
+    static IPAddress current;
+
+    public static bool Auto(string dir) { return !File.Exists(Path.Combine(dir, "noauto.txt")); }
+
+    public static void SetAuto(string dir, bool on)
+    {
+        var f = Path.Combine(dir, "noauto.txt");
+        if (on) File.Delete(f); else File.WriteAllText(f, "off");
+    }
+
+    public static void Load(string dir)
+    {
+        var f = Path.Combine(dir, "shared.txt");
+        lock (Files)
+            if (Files.Count == 0 && File.Exists(f)) Files.AddRange(File.ReadAllLines(f, Encoding.UTF8).Where(File.Exists));
+    }
+
+    // Radmin VPN につながっていて公開する zip があれば公開し、そうでなければ止める。公開中の数を返す
+    public static int Sync(string dir)
+    {
+        int n; lock (Files) n = Files.Count(File.Exists);
+        var me = Auto(dir) && n > 0 ? MyAddress() : null;
+        if (me == null) { Stop(); return 0; }
+        if (!Running || !me.Equals(current)) { Start(me); current = me; }
+        return n;
+    }
+
     public static void Stop()
     {
         if (tcp != null) { tcp.Stop(); tcp = null; }

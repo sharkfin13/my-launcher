@@ -24,15 +24,12 @@ class ShareForm : Form
 
         var me = Share.MyAddress();
         Add(new Label { Text = me == null ? "Radmin VPNが見つかりません。接続してから開き直してください" : "自分のアドレス: " + me }, 12, 10, 610);
-        publish.Text = "下のzipを公開する(ランチャーを閉じると止まります)";
-        publish.Checked = Share.Running; publish.Enabled = me != null;
+        publish.Text = "Radmin VPNに接続中は、下のzipを自動で公開する";
+        publish.Checked = Share.Auto(dataDir);
         Add(publish, 12, 36, 610);
-        publish.CheckedChanged += (s, e) => Run(() => { if (publish.Checked) Share.Start(me); else Share.Stop(); });
+        publish.CheckedChanged += (s, e) => Run(() => { Share.SetAuto(dataDir, publish.Checked); Share.Sync(dataDir); });
 
-        lock (Share.Files)
-        {
-            if (Share.Files.Count == 0 && File.Exists(saveFile)) Share.Files.AddRange(File.ReadAllLines(saveFile, Encoding.UTF8).Where(File.Exists));
-        }
+        Share.Load(dataDir);
         Add(mine, 12, 66, 450); mine.Height = 100; Refill();
         Add(Btn("zipを追加", () => {
             using (var d = new OpenFileDialog { Filter = "zip|*.zip", Multiselect = true })
