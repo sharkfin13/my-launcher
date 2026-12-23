@@ -154,11 +154,10 @@ class Launcher : Form
             var b = SideBtn(pages[i], () => ShowPage(n));
             b.Top = 108 + i * 46; nav.Add(b); side.Controls.Add(b);
         }
-        var foot = new Panel { Dock = DockStyle.Bottom, Height = 196, BackColor = Theme.Side };
+        var foot = new Panel { Dock = DockStyle.Bottom, Height = 150, BackColor = Theme.Side };
         var actions = new[] {
             SideBtn("＋ ゲームを追加", AddDialog),
             SideBtn("貼り付けて追加", Paste),
-            SideBtn("Radmin VPNで共有", () => { using (var f = new ShareForm(System.IO.Path.GetDirectoryName(dataFile), target.SelectedItem as string, Font)) f.ShowDialog(this); }),
             SideBtn("更新を確認", () => CheckUpdate(true)) };
         for (int i = 0; i < actions.Length; i++) { actions[i].Top = i * 46; actions[i].ForeColor = Theme.Dim; foot.Controls.Add(actions[i]); }
         side.Controls.Add(foot);
@@ -196,6 +195,10 @@ class Launcher : Form
         unpack.SetBounds(350, 160, 300, 56);
         tools.Controls.Add(pack);
         tools.Controls.Add(unpack);
+        var share = Flat("Radmin VPNで公開・受け取り", Color.FromArgb(74, 120, 232), Color.White,
+            () => { using (var f = new ShareForm(System.IO.Path.GetDirectoryName(dataFile), target.SelectedItem as string, Font)) f.ShowDialog(this); });
+        share.SetBounds(34, 232, 616, 56);
+        tools.Controls.Add(share);
 
         status.Dock = DockStyle.Bottom;
         status.Height = 28;
