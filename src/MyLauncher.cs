@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("HIRe launcher")]
 [assembly: System.Reflection.AssemblyProduct("HIRe launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
 
 class Item { public string Name, Kind, Path; }
 
@@ -195,11 +195,7 @@ class Launcher : Form
         target.SetBounds(34, 108, 640, 30);
         tools.Controls.Add(target);
         pack = Flat("このフォルダを公開する", Theme.Gold, Theme.Side, PublishFolder);
-        pack.SetBounds(34, 160, 300, 56);
-        var unpack = Flat("zipを解凍して入れる", Theme.Play, Color.White, UnpackHere);
-        unpack.SetBounds(350, 160, 300, 56);
-        tools.Controls.Add(pack);
-        tools.Controls.Add(unpack);
+        pack.SetBounds(34, 160, 620, 56);
         sharePanel = new SharePanel(dir, () => target.SelectedItem as string);
         sharePanel.Location = new Point(34, 236);
         tools.Controls.Add(sharePanel);
@@ -408,29 +404,6 @@ class Launcher : Form
         pack.Enabled = false;
         status.Text = "圧縮しています…";
         work.RunWorkerAsync();
-    }
-
-    void UnpackHere()
-    {
-        var folder = Target(); if (folder == null) return;
-        var item = Selected();
-        string zip = item != null && item.Path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(item.Path) ? item.Path : null;
-        if (zip == null)
-            using (var d = new OpenFileDialog { Filter = "zip|*.zip", Title = "解凍するzip" })
-            {
-                if (d.ShowDialog(this) != DialogResult.OK) return;
-                zip = d.FileName;
-            }
-        var answer = MessageBox.Show(this, System.IO.Path.GetFileName(zip) + " を次の場所に解凍します\n" + folder +
-            "\n\n今あるMOD(.jar)を別のフォルダによけますか?\n「はい」よけてから入れる\n「いいえ」そのまま追加する",
-            Text, MessageBoxButtons.YesNoCancel);
-        if (answer == DialogResult.Cancel) return;
-        try
-        {
-            int n = Zip.Unpack(zip, folder, answer == DialogResult.Yes);
-            status.Text = n + "個を解凍して入れました(元のファイルは _backup_ フォルダにあります)";
-        }
-        catch (Exception ex) { MessageBox.Show(this, "解凍できませんでした\n" + ex.Message, Text); }
     }
 
     void CheckUpdate(bool manual)
