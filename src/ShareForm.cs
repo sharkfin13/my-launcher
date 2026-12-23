@@ -7,82 +7,114 @@ using System.Net;
 using System.Text;
 using System.Windows.Forms;
 
-class ShareForm : Form
+// 「フォルダ道具」のページに最初から出ている、Radmin VPN の公開と受け取り
+class SharePanel : Panel
 {
     readonly ListBox mine = new ListBox(), theirs = new ListBox();
     readonly ComboBox peer = new ComboBox();
     readonly CheckBox publish = new CheckBox();
-    readonly Label msg = new Label();
-    readonly string saveFile, targetFolder;
+    readonly Label address = new Label(), msg = new Label();
+    readonly string dataDir, saveFile, peerFile;
+    readonly Func<string> folder;
+    bool busy;
 
-    public ShareForm(string dataDir, string folder, Font font)
+    public SharePanel(string dir, Func<string> targetFolder)
     {
-        saveFile = Path.Combine(dataDir, "shared.txt"); targetFolder = folder;
-        var peerFile = Path.Combine(dataDir, "peer.txt");
-        Text = "Radmin VPNで共有"; Font = font; ClientSize = new Size(640, 500);
-        FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterParent;
+        dataDir = dir; folder = targetFolder;
+        saveFile = Path.Combine(dir, "shared.txt"); peerFile = Path.Combine(dir, "peer.txt");
+        Size = new Size(640, 372);
 
-        var me = Share.MyAddress();
-        Add(new Label { Text = me == null ? "Radmin VPNが見つかりません。接続してから開き直してください" : "自分のアドレス: " + me }, 12, 10, 610);
-        publish.Text = "Radmin VPNに接続中は、下のzipを自動で公開する";
-        publish.Checked = Share.Auto(dataDir);
-        Add(publish, 12, 36, 610);
+        Add(Title("公開するzip"), 0, 0, 300);
+        publish.Text = "接続中は自動で公開";
+        publish.Checked = Share.Auto(dir);
         publish.CheckedChanged += (s, e) => Run(() => { Share.SetAuto(dataDir, publish.Checked); Share.Sync(dataDir); });
-
-        Share.Load(dataDir);
-        Add(mine, 12, 66, 450); mine.Height = 100; Refill();
+        Add(publish, 0, 30, 300);
+        List_(mine, 0, 62, 300, 212);
         Add(Btn("zipを追加", () => {
             using (var d = new OpenFileDialog { Filter = "zip|*.zip", Multiselect = true })
             {
-                if (d.ShowDialog(this) != DialogResult.OK) return;
+                if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
                 lock (Share.Files)
                     foreach (var f in d.FileNames)
                         if (!Share.Files.Any(x => Path.GetFileName(x) == Path.GetFileName(f))) Share.Files.Add(f);
-                Keep(); Refill();
+                Keep(); Refill(); Share.Sync(dataDir);
             }
-        }), 474, 66, 150);
+        }), 0, 282, 146);
         Add(Btn("公開から外す", () => {
             if (mine.SelectedIndex < 0) return;
             lock (Share.Files) Share.Files.RemoveAt(mine.SelectedIndex);
-            Keep(); Refill();
-        }), 474, 106, 150);
+            Keep(); Refill(); Share.Sync(dataDir);
+        }), 154, 282, 146);
+        address.ForeColor = Theme.Dim;
+        Add(address, 0, 322, 300);
 
-        Add(new Label { Text = "友達のアドレス" }, 12, 190, 120);
-        Add(peer, 136, 186, 200);
+        Add(Title("友達から受け取る"), 320, 0, 300);
+        Add(peer, 320, 30, 196);
         if (File.Exists(peerFile)) peer.Text = File.ReadAllText(peerFile).Trim();
-        Add(Btn("自動で探す", () => {
-            if (me == null) throw new Exception("Radmin VPNが見つかりません");
+        Add(Btn("探す", Search), 524, 28, 96);
+        List_(theirs, 320, 62, 300, 212);
+        Add(Btn("ダウンロードして解凍", Get), 320, 282, 300);
+        msg.ForeColor = Theme.Gold;
+        Add(msg, 320, 322, 300);
+        msg.Height = 46;
+        Reload_();
+    }
+
+    // ページを開くたびに呼ぶ。友達も自動で探す
+    public void Reload_()
+    {
+        var me = Share.MyAddress();
+        address.Text = me == null ? "Radmin VPNに接続すると使えます" : "自分のアドレス: " + me;
+        Refill();
+        if (me != null) Search();
+    }
+
+    void Search()
+    {
+        if (busy) return;
+        var me = Share.MyAddress();
+        if (me == null) throw new Exception("Radmin VPNに接続してください");
+        var typed = peer.Text.Trim();
+        busy = true; msg.Text = "友達を探しています…";
+        var work = new BackgroundWorker();
+        work.DoWork += (s, e) => {
             var found = Share.Find(me);
+            IPAddress ip;
+            var use = IPAddress.TryParse(typed, out ip) && (found.Count == 0 || found.Contains(ip)) ? ip : found.FirstOrDefault();
+            e.Result = new object[] { found, use, use == null ? null : Share.List(use) };
+        };
+        work.RunWorkerCompleted += (s, e) => {
+            busy = false;
+            theirs.Items.Clear();
+            if (e.Error != null) { msg.Text = e.Error.Message; return; }
+            var r = (object[])e.Result;
+            var found = (System.Collections.Generic.List<IPAddress>)r[0];
             peer.Items.Clear(); foreach (var a in found) peer.Items.Add(a.ToString());
-            if (found.Count > 0) peer.SelectedIndex = 0;
-            msg.Text = found.Count > 0 ? found.Count + "人見つかりました" : "見つかりません。アドレスを直接入れてください";
-        }), 346, 184, 130);
-        Add(Btn("一覧を見る", () => {
-            var list = Share.List(Ip());
-            theirs.Items.Clear(); foreach (var f in list) theirs.Items.Add(f[0]);
-            File.WriteAllText(peerFile, peer.Text.Trim());
+            if (r[1] == null) { msg.Text = "友達が見つかりません"; return; }
+            peer.Text = r[1].ToString();
+            File.WriteAllText(peerFile, peer.Text);
+            var list = (System.Collections.Generic.List<string[]>)r[2];
+            foreach (var f in list) theirs.Items.Add(f[0]);
             msg.Text = list.Count > 0 ? list.Count + "個あります" : "公開されているzipはありません";
-        }), 486, 184, 138);
-        Add(theirs, 12, 226, 612); theirs.Height = 180;
-        var get = Btn("ダウンロードして解凍", Get);
-        Add(get, 12, 418, 612);
-        Add(msg, 12, 460, 612);
-        msg.Text = "解凍先: " + (folder ?? "フォルダが開かれていません");
+        };
+        work.RunWorkerAsync();
     }
 
     void Get()
     {
         var name = theirs.SelectedItem as string;
         if (name == null) throw new Exception("一覧からzipを選んでください");
-        if (targetFolder == null) throw new Exception("エクスプローラーで入れ先のフォルダを開いてから、この画面を開き直してください");
-        var ip = Ip();
-        var answer = MessageBox.Show(this, ip + " の「" + name + "」を次の場所に入れます\n" + targetFolder +
-            "\n\n今あるMOD(.jar)を別のフォルダによけますか?\n「はい」よけてから入れる\n「いいえ」そのまま追加する", Text, MessageBoxButtons.YesNoCancel);
+        var target = folder();
+        if (target == null) throw new Exception("エクスプローラーで入れ先のフォルダを開いて、上の欄で選んでください");
+        IPAddress ip;
+        if (!IPAddress.TryParse(peer.Text.Trim(), out ip)) throw new Exception("友達のアドレスを入れてください");
+        var answer = MessageBox.Show(FindForm(), ip + " の「" + name + "」を次の場所に入れます\n" + target +
+            "\n\n今あるMOD(.jar)を別のフォルダによけますか?\n「はい」よけてから入れる\n「いいえ」そのまま追加する", "HIRe launcher", MessageBoxButtons.YesNoCancel);
         if (answer == DialogResult.Cancel) return;
         var temp = Path.Combine(Path.GetTempPath(), "mylauncher_" + Guid.NewGuid().ToString("N") + ".zip");
         var work = new BackgroundWorker();
         work.DoWork += (s, e) => {
-            try { Share.Download(ip, name, temp); e.Result = Zip.Unpack(temp, targetFolder, answer == DialogResult.Yes); }
+            try { Share.Download(ip, name, temp); e.Result = Zip.Unpack(temp, target, answer == DialogResult.Yes); }
             finally { File.Delete(temp); }
         };
         work.RunWorkerCompleted += (s, e) => {
@@ -93,15 +125,20 @@ class ShareForm : Form
         work.RunWorkerAsync();
     }
 
-    IPAddress Ip()
+    Label Title(string t) { return new Label { Text = t, Font = new Font("Yu Gothic UI", 12f, FontStyle.Bold), Height = 26 }; }
+    void List_(ListBox l, int x, int y, int w, int h)
     {
-        IPAddress a;
-        if (!IPAddress.TryParse(peer.Text.Trim(), out a)) throw new Exception("友達のアドレスを入れてください");
-        return a;
+        l.BackColor = Theme.Panel; l.ForeColor = Theme.Text; l.BorderStyle = BorderStyle.None; l.IntegralHeight = false; l.HorizontalScrollbar = true;
+        l.Height = h; Add(l, x, y, w);
     }
-    void Refill() { mine.Items.Clear(); foreach (var f in Share.Files) mine.Items.Add(Path.GetFileName(f)); }
+    void Refill() { mine.Items.Clear(); lock (Share.Files) foreach (var f in Share.Files) mine.Items.Add(Path.GetFileName(f)); }
     void Keep() { File.WriteAllLines(saveFile, Share.Files.ToArray(), Encoding.UTF8); }
-    void Run(Action a) { try { a(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, Text); } }
+    void Run(Action a) { try { a(); } catch (Exception ex) { MessageBox.Show(FindForm(), ex.Message, "HIRe launcher"); } }
     void Add(Control c, int x, int y, int w) { c.Left = x; c.Top = y; c.Width = w; Controls.Add(c); }
-    Button Btn(string t, Action a) { var b = new Button { Text = t, Height = 32 }; b.Click += (s, e) => Run(a); return b; }
+    Button Btn(string t, Action a)
+    {
+        var b = new Button { Text = t, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(52, 58, 84), ForeColor = Theme.Text };
+        b.FlatAppearance.BorderSize = 0;
+        b.Click += (s, e) => Run(a); return b;
+    }
 }

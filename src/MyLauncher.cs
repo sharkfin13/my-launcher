@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("HIRe launcher")]
 [assembly: System.Reflection.AssemblyProduct("HIRe launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
 
 class Item { public string Name, Kind, Path; }
 
@@ -125,6 +125,7 @@ class Launcher : Form
     readonly Button play, menuButton;
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     Item selected;
+    readonly SharePanel sharePanel;
     int page;
 
     Launcher()
@@ -198,10 +199,10 @@ class Launcher : Form
         unpack.SetBounds(350, 160, 300, 56);
         tools.Controls.Add(pack);
         tools.Controls.Add(unpack);
-        var share = Flat("Radmin VPNで公開・受け取り", Color.FromArgb(74, 120, 232), Color.White,
-            () => { using (var f = new ShareForm(System.IO.Path.GetDirectoryName(dataFile), target.SelectedItem as string, Font)) f.ShowDialog(this); });
-        share.SetBounds(34, 232, 616, 56);
-        tools.Controls.Add(share);
+        sharePanel = new SharePanel(dir, () => target.SelectedItem as string);
+        sharePanel.Location = new Point(34, 236);
+        tools.Controls.Add(sharePanel);
+        tools.AutoScroll = true;
 
         status.Dock = DockStyle.Bottom;
         status.Height = 28;
@@ -279,6 +280,7 @@ class Launcher : Form
         for (int i = 0; i < nav.Count; i++) { nav[i].BackColor = i == n ? Theme.Panel : Theme.Side; nav[i].ForeColor = i == n ? Theme.Gold : Theme.Text; }
         hero.Visible = grid.Visible = n < 3;
         tools.Visible = n == 3;
+        if (n == 3) sharePanel.Reload_();
         if (n < 3) Reload();
     }
 
