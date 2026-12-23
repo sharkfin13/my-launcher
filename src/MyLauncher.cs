@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("HIRe launcher")]
 [assembly: System.Reflection.AssemblyProduct("HIRe launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.10.0.0")]
 
 class Item { public string Name, Kind, Path; }
 

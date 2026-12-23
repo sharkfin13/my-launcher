@@ -114,7 +114,7 @@ static class Share
             using (c)
             {
                 if (!Allowed(((IPEndPoint)c.Client.RemoteEndPoint).Address)) return;
-                c.ReceiveTimeout = c.SendTimeout = 30000;
+                c.ReceiveTimeout = 30000; c.SendTimeout = 120000;
                 var s = c.GetStream();
                 var cmd = ReadLine(s);
                 string[] files; lock (Files) files = Files.Where(File.Exists).ToArray();
@@ -139,7 +139,7 @@ static class Share
         if (!Allowed(ip)) throw new Exception("Radmin VPN のアドレス(26.で始まる)を入れてください");
         var c = new TcpClient();
         if (!c.ConnectAsync(ip, Port).Wait(4000)) { c.Close(); throw new Exception("相手につながりません(相手が公開中か確認してください)"); }
-        c.ReceiveTimeout = c.SendTimeout = 30000;
+        c.ReceiveTimeout = c.SendTimeout = 60000;
         return c;
     }
 
@@ -155,22 +155,50 @@ static class Share
         return result;
     }
 
-    public static void Download(IPAddress ip, string name, string dest)
+    // 途中で切れたら3回までやり直す。progress には 0〜100 が来る
+    public static void Download(IPAddress ip, string name, string dest, Action<int> progress)
     {
-        using (var c = Connect(ip))
+        string why = "";
+        for (int attempt = 1; attempt <= 3; attempt++)
         {
-            var s = c.GetStream(); WriteLine(s, "GET " + name);
-            long size;
-            if (!long.TryParse(ReadLine(s), out size) || size < 0 || size > MaxSize) throw new Exception("受け取れませんでした");
-            var buf = new byte[65536]; long left = size;
-            using (var fs = File.Create(dest))
-                while (left > 0)
+            long got = 0, size = -1;
+            try
+            {
+                using (var c = Connect(ip))
                 {
-                    int n = s.Read(buf, 0, (int)Math.Min(buf.Length, left));
-                    if (n <= 0) throw new Exception("途中で切れました");
-                    fs.Write(buf, 0, n); left -= n;
+                    var s = c.GetStream(); WriteLine(s, "GET " + name);
+                    if (!long.TryParse(ReadLine(s), out size) || size < 0 || size > MaxSize) throw new Exception("相手がこのzipを渡せませんでした");
+                    var buf = new byte[65536]; int shown = -1;
+                    using (var fs = File.Create(dest))
+                        while (got < size)
+                        {
+                            int n = s.Read(buf, 0, (int)Math.Min(buf.Length, size - got));
+                            if (n <= 0) throw new Exception("相手が途中で切りました");
+                            fs.Write(buf, 0, n); got += n;
+                            int p = (int)(got * 100 / size);
+                            if (p != shown && progress != null) { shown = p; progress(p); }
+                        }
                 }
+                return;
+            }
+            catch (Exception ex)
+            {
+                why = Reason(ex) + (size > 0 ? "(" + (got / 1048576) + " / " + (size / 1048576) + " MBまで)" : "(受け取りが始まる前)");
+                if (attempt < 3) Thread.Sleep(2000);
+            }
         }
+        throw new Exception("3回やり直しましたが受け取れませんでした。" + why);
+    }
+
+    // 「転送接続からデータを読み取れません」の中にある本当の理由を取り出す
+    public static string Reason(Exception ex)
+    {
+        while (ex.InnerException != null) ex = ex.InnerException;
+        var se = ex as SocketException;
+        if (se == null) return ex.Message;
+        if (se.SocketErrorCode == SocketError.TimedOut) return "相手から返事がありません";
+        if (se.SocketErrorCode == SocketError.ConnectionReset) return "相手側で接続が切られました";
+        return se.Message;
     }
 
     public static List<IPAddress> Find(IPAddress me)

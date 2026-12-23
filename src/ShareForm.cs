@@ -22,7 +22,7 @@ class SharePanel : Panel
     {
         dataDir = dir; folder = targetFolder;
         saveFile = Path.Combine(dir, "shared.txt"); peerFile = Path.Combine(dir, "peer.txt");
-        Size = new Size(640, 372);
+        Size = new Size(640, 400);
 
         Add(Title("公開するzip"), 0, 0, 300);
         publish.Text = "接続中は自動で公開";
@@ -56,7 +56,7 @@ class SharePanel : Panel
         Add(Btn("ダウンロードして解凍", Get), 320, 282, 300);
         msg.ForeColor = Theme.Gold;
         Add(msg, 320, 322, 300);
-        msg.Height = 46;
+        msg.Height = 76;
         Reload_();
     }
 
@@ -99,7 +99,7 @@ class SharePanel : Panel
         work.RunWorkerCompleted += (s, e) => {
             busy = false;
             theirs.Items.Clear();
-            if (e.Error != null) { msg.Text = e.Error.Message; return; }
+            if (e.Error != null) { msg.Text = "一覧を取れませんでした: " + Share.Reason(e.Error); return; }
             var r = (object[])e.Result;
             var found = (System.Collections.Generic.List<IPAddress>)r[0];
             peer.Items.Clear(); foreach (var a in found) peer.Items.Add(a.ToString());
@@ -125,9 +125,10 @@ class SharePanel : Panel
             "\n\n今あるMOD(.jar)を別のフォルダによけますか?\n「はい」よけてから入れる\n「いいえ」そのまま追加する", "HIRe launcher", MessageBoxButtons.YesNoCancel);
         if (answer == DialogResult.Cancel) return;
         var temp = Path.Combine(Path.GetTempPath(), "mylauncher_" + Guid.NewGuid().ToString("N") + ".zip");
-        var work = new BackgroundWorker();
+        var work = new BackgroundWorker { WorkerReportsProgress = true };
+        work.ProgressChanged += (s, e) => msg.Text = "ダウンロード中… " + e.ProgressPercentage + "%";
         work.DoWork += (s, e) => {
-            try { Share.Download(ip, name, temp); e.Result = Zip.Unpack(temp, target, answer == DialogResult.Yes); }
+            try { Share.Download(ip, name, temp, work.ReportProgress); e.Result = Zip.Unpack(temp, target, answer == DialogResult.Yes); }
             finally { File.Delete(temp); }
         };
         work.RunWorkerCompleted += (s, e) => {
