@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("HIRe launcher")]
 [assembly: System.Reflection.AssemblyProduct("HIRe launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
 
 class Item { public string Name, Kind, Path; }
 
@@ -87,7 +87,7 @@ class Card : Control
     public Item Item;
     public bool Picked;
     bool hover;
-    public Card() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); Size = new Size(176, 168); Margin = new Padding(8); Cursor = Cursors.Hand; }
+    public Card() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); Size = new Size(176, 150); Margin = new Padding(8); Cursor = Cursors.Hand; }
     protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnPaint(PaintEventArgs e)
@@ -103,10 +103,8 @@ class Card : Control
             using (var pen = new Pen(Picked ? Theme.Gold : hover ? Theme.Dim : Theme.Panel, Picked ? 3f : 1f)) g.DrawPath(pen, p);
         }
         using (var name = new Font("Yu Gothic UI", 10.5f, FontStyle.Bold))
-        using (var small = new Font("Yu Gothic UI", 8.5f))
         {
             TextRenderer.DrawText(g, Item.Name, name, new Rectangle(8, 120, Width - 16, 22), Theme.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(g, Item.Kind, small, new Rectangle(8, 142, Width - 16, 18), Item.Kind == "改造" ? Theme.Gold : Theme.Play, TextFormatFlags.NoPrefix);
         }
     }
 }
@@ -150,7 +148,7 @@ class Launcher : Form
         var side = new Panel { Dock = DockStyle.Left, Width = 200, BackColor = Theme.Side };
         var logo = new Label { Text = "HIRe\nLAUNCHER", Font = new Font("Segoe UI", 18f, FontStyle.Bold), ForeColor = Theme.Gold, Left = 18, Top = 16, Width = 180, Height = 76 };
         side.Controls.Add(logo);
-        string[] pages = { "ライブラリ", "ゲーム", "改造", "フォルダ道具" };
+        string[] pages = { "ライブラリ", "フォルダ道具" };
         for (int i = 0; i < pages.Length; i++)
         {
             int n = i;
@@ -180,7 +178,6 @@ class Launcher : Form
         hero.Controls.Add(menuButton);
         menu.Items.Add("場所を開く", null, (s, e) => { if (selected != null) ShowFolder(); });
         menu.Items.Add("名前を変える", null, (s, e) => Rename());
-        menu.Items.Add("ゲーム⇔改造", null, (s, e) => ToggleKind());
         menu.Items.Add("一覧から外す", null, (s, e) => Remove());
 
         grid.Dock = DockStyle.Fill;
@@ -218,7 +215,7 @@ class Launcher : Form
         KeyDown += (s, e) =>
         {
             if (e.Control && e.KeyCode == Keys.V) { Paste(); e.Handled = true; }
-            else if (e.KeyCode == Keys.Enter && page < 3) { Launch(); e.Handled = true; }
+            else if (e.KeyCode == Keys.Enter && page == 0) { Launch(); e.Handled = true; }
         };
         Activated += (s, e) => FindFolders();
         Shown += (s, e) => CheckUpdate(false);
@@ -275,10 +272,10 @@ class Launcher : Form
     {
         page = n;
         for (int i = 0; i < nav.Count; i++) { nav[i].BackColor = i == n ? Theme.Panel : Theme.Side; nav[i].ForeColor = i == n ? Theme.Gold : Theme.Text; }
-        hero.Visible = grid.Visible = n < 3;
-        tools.Visible = n == 3;
-        if (n == 3) sharePanel.Reload_();
-        if (n < 3) Reload();
+        hero.Visible = grid.Visible = n == 0;
+        tools.Visible = n == 1;
+        if (n == 1) sharePanel.Reload_();
+        if (n == 0) Reload();
     }
 
     void Select_(Item i)
@@ -309,7 +306,7 @@ class Launcher : Form
             var flags = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
             TextRenderer.DrawText(g, title, big, new Rectangle(27, 131, r.Width - 250, 60), Color.Black, flags);
             TextRenderer.DrawText(g, title, big, new Rectangle(24, 128, r.Width - 250, 60), Color.White, flags);
-            TextRenderer.DrawText(g, selected != null ? selected.Kind + "　" + selected.Path : "「＋ ゲームを追加」か、ファイルをドラッグしてください",
+            TextRenderer.DrawText(g, selected != null ? selected.Path : "「＋ ゲームを追加」か、ファイルをドラッグしてください",
                 small, new Rectangle(30, 186, r.Width - 60, 22), Theme.Text, flags);
         }
     }
@@ -477,8 +474,6 @@ class Launcher : Form
         }
     }
 
-    void ToggleKind() { var i = Selected(); if (i == null) return; i.Kind = i.Kind == Game ? Mod : Game; Save(); Reload(); }
-
     void Remove()
     {
         var i = Selected(); if (i == null) return;
@@ -493,7 +488,6 @@ class Launcher : Form
         foreach (var c in old) c.Dispose();
         foreach (var i in items)
         {
-            if (page == 1 && i.Kind != Game || page == 2 && i.Kind != Mod) continue;
             var card = new Card { Item = i };
             card.MouseDown += (s, e) =>
             {
